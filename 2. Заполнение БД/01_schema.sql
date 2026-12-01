@@ -46,7 +46,9 @@ CREATE TABLE remixers (
 
 CREATE TABLE remixes (
     id                 bigserial PRIMARY KEY,
-    preview            text   NOT NULL,
+    new_author         text   NOT NULL,
+    title              text   NOT NULL,
+    source_url         text,
     remixer_id         bigint NOT NULL REFERENCES remixers (id) ON DELETE CASCADE,
     original_singer_id bigint NOT NULL REFERENCES singers   (id) ON DELETE RESTRICT,
     resinger_id        bigint NOT NULL REFERENCES singers   (id) ON DELETE RESTRICT,
