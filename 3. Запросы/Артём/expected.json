@@ -1,0 +1,36 @@
+{
+  "dataset_fingerprint": "0877e0f0da529e8858a9fcd1f7b3c47cf4e2d3f1a4c1406ddb0d0cb331fab3ab",
+  "comparison": "Порядок строк не важен; имена столбцов не важны; количество и порядок столбцов важны.",
+  "tasks": {
+    "01": {
+      "hash": "957a6e1139a6721483667dcb9032535557ac7512b5a92c01d050d03c54e55217"
+    },
+    "02": {
+      "hash": "d6fe08fed41ec992e5522eeb8160e6c0b52892c2a39c227d600cdaf27010ec27"
+    },
+    "03": {
+      "hash": "599b3c7c43ec747b38f2afc57c517507d8d91efb9fdef030c4bdcfa6f2ee4fba"
+    },
+    "04": {
+      "hash": "ded381bdd100bf50cf1133cd41dac5d211d835219853718a6757f56298efe0ee"
+    },
+    "05": {
+      "hash": "1ec336c9d5fd0fb1d9387770fd55bf127632dac7be9873e5f1b5d49c3297d4d2"
+    },
+    "06": {
+      "hash": "ecf92b13e4cea7b2f20407f15785f96c70fab0e8418b23ab07bbc15572d174df"
+    },
+    "07": {
+      "hash": "74f0e6342d1cbc095be700dd478ae5c611b22008232c5ab8f6dc8c108bff3e91"
+    },
+    "08": {
+      "hash": "13994f9f4fbc6b4eea1c9e29686309401137ae21347e366972a625aec096b8f8"
+    },
+    "09": {
+      "hash": "f7880e2c1b2ff4e0a4701e9db77c180b3964b25048f95b8bfd30f7c868d2d4f3"
+    },
+    "10": {
+      "hash": "78e22b42047616d37c4aa672b4f8ebe7fdd6334cd798547fd8e3a6fbf51e0861"
+    }
+  }
+}
