@@ -48,6 +48,14 @@ GENRES = (
     "Dance",
 )
 
+SYNTHETIC_ALBUMS = (
+    ("Gachi Anthology", 2008),
+    ("Right Version: The Collection", 2016),
+    ("Slavic Bass", 2019),
+    ("Gachi After Dark", 2022),
+    ("Мемная фонотека", 2024),
+)
+
 BASE_TAGS = (
     "gachi",
     "right-version",
@@ -236,6 +244,11 @@ def _add_singer(
     return idx
 
 
+def _stable_bucket(value: str, mod: int = 100) -> int:
+    digest = hashlib.sha1(value.encode("utf-8")).hexdigest()
+    return int(digest[:8], 16) % mod
+
+
 def build_dataset(
     drafts: list[RemixDraft],
     seed: int = 42,
@@ -252,22 +265,14 @@ def build_dataset(
 
     singer_index: dict[str, int] = {}
     for draft in drafts:
-        original = sanitize_artist(draft.original_artist) or "Unknown Artist"
+        singer = sanitize_artist(draft.singer) or "Unknown Artist"
         _add_singer(
             dataset.singers,
             singer_index,
-            original,
+            singer,
             genre=draft.genre or rng.choice(GENRES),
             country=draft.country or rng.choice(COUNTRIES),
             age=rng.randint(22, 68),
-        )
-        _add_singer(
-            dataset.singers,
-            singer_index,
-            draft.resinger.strip() or "Billy Herrington",
-            genre="gachi",
-            country="United States",
-            age=rng.randint(22, 55),
         )
 
     album_index: dict[tuple[str, int], int] = {}
@@ -297,32 +302,68 @@ def build_dataset(
         )
 
     synthetic_years: dict[str, int] = {}
+    known_albums: dict[str, tuple[str, int]] = {}
+    for draft in drafts:
+        singer = sanitize_artist(draft.singer) or "Unknown Artist"
+        singer_key = singer.casefold()
+        if singer_key not in synthetic_years:
+            synthetic_years[singer_key] = rng.randint(1975, 2024)
+        if draft.album_title:
+            year = draft.album_year or synthetic_years[singer_key]
+            known_albums.setdefault(singer_key, (draft.album_title, year))
+
+    def synthetic_album_idx(key: str, salt: str) -> int:
+        title, year = SYNTHETIC_ALBUMS[
+            _stable_bucket(salt + key, len(SYNTHETIC_ALBUMS))
+        ]
+        return add_album(title, year)
+
+    def choose_singer_album(singer_key: str) -> int | None:
+        known = known_albums.get(singer_key)
+        if known is not None:
+            if _stable_bucket(f"real|{singer_key}") < 70:
+                return add_album(*known)
+            return None
+        if _stable_bucket(f"synthetic|{singer_key}") < 65:
+            return synthetic_album_idx(singer_key, "synthetic-album|")
+        return None
+
+    singer_album_choices = {
+        singer_key: choose_singer_album(singer_key)
+        for singer_key in singer_index
+        if singer_key != "unknown artist"
+    }
 
     for draft in drafts:
-        original = sanitize_artist(draft.original_artist) or "Unknown Artist"
-        original_key = original.casefold()
-        if original_key not in synthetic_years:
-            synthetic_years[original_key] = rng.randint(1975, 2024)
+        singer = sanitize_artist(draft.singer) or "Unknown Artist"
+        singer_key = singer.casefold()
+        title_key = (draft.remix_title or draft.raw_title).casefold()
 
-        album_idx: int | None = None
-        if draft.album_title:
-            year = draft.album_year or synthetic_years[original_key]
-            album_idx = add_album(draft.album_title, year)
+        if singer_key == "unknown artist":
+            if (
+                draft.album_title
+                and _stable_bucket(f"unknown-real|{title_key}") < 70
+            ):
+                album_idx = add_album(
+                    draft.album_title,
+                    draft.album_year or synthetic_years[singer_key],
+                )
+            elif _stable_bucket(f"unknown-synthetic|{title_key}") < 35:
+                album_idx = synthetic_album_idx(title_key, "unknown-album|")
+            else:
+                album_idx = None
+        else:
+            album_idx = singer_album_choices[singer_key]
 
-        original_idx = singer_index[original_key]
-        resinger_idx = singer_index[
-            (draft.resinger.strip() or "Billy Herrington").casefold()
-        ]
+        singer_idx = singer_index[singer_key]
         remixer_idx = remixer_index[draft.remixer.casefold().strip()]
 
         dataset.remixes.append(
             RemixRow(
-                new_author=original,
                 title=draft.remix_title or draft.raw_title,
                 source_url=draft.source_url,
                 remixer_idx=remixer_idx,
-                original_singer_idx=original_idx,
-                resinger_idx=resinger_idx,
+                singer_idx=singer_idx,
                 album_idx=album_idx,
             )
         )
@@ -437,7 +478,8 @@ def build_dataset(
                 parent_idx=None,
             )
         )
-    dataset.comments.extend(top_level)
+
+    replies_by_parent: dict[int, list[CommentRow]] = {}
     for _ in range(reply_count):
         parent_idx = rng.randrange(len(top_level))
         parent = top_level[parent_idx]
@@ -456,9 +498,20 @@ def build_dataset(
             + timedelta(minutes=rng.randint(1, 60 * 24 * 10)),
             user_idx=rng.randrange(len(dataset.users)),
             remix_idx=parent.remix_idx,
-            parent_idx=parent_idx,
+            parent_idx=None,
         )
-        dataset.comments.append(reply)
+        replies_by_parent.setdefault(parent_idx, []).append(reply)
+
+    top_level_order = list(range(len(top_level)))
+    rng.shuffle(top_level_order)
+    dataset.comments = []
+    for top_idx in top_level_order:
+        parent = top_level[top_idx]
+        parent_idx = len(dataset.comments)
+        dataset.comments.append(parent)
+        for reply in replies_by_parent.get(top_idx, ()):
+            reply.parent_idx = parent_idx
+            dataset.comments.append(reply)
 
     views_by_remix = Counter(view.remix_idx for view in dataset.views)
     likes_by_remix = Counter(like.remix_idx for like in dataset.likes)

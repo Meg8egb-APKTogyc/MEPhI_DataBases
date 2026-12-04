@@ -101,17 +101,14 @@ def load(dataset: Dataset, dsn: str, *, reset: bool = False) -> dict[str, int]:
                 remix_ids = _insert_returning_ids(
                     cur,
                     "INSERT INTO remixes "
-                    "(new_author, title, source_url, remixer_id, "
-                    "original_singer_id, resinger_id, album_id) "
-                    "VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id",
+                    "(title, source_url, remixer_id, singer_id, album_id) "
+                    "VALUES (%s, %s, %s, %s, %s) RETURNING id",
                     [
                         (
-                            r.new_author,
                             r.title,
                             r.source_url,
                             remixer_ids[r.remixer_idx],
-                            singer_ids[r.original_singer_idx],
-                            singer_ids[r.resinger_idx],
+                            singer_ids[r.singer_idx],
                             album_ids[r.album_idx] if r.album_idx is not None else None,
                         )
                         for r in dataset.remixes

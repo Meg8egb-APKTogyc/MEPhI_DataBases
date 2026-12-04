@@ -7,12 +7,10 @@ from datetime import datetime
 @dataclass(slots=True)
 class RemixDraft:
     raw_title: str
-    new_author: str
     remix_title: str
     track: str
-    original_artist: str
+    singer: str
     remixer: str
-    resinger: str
     source: str
     source_url: str | None = None
     album_title: str | None = None
@@ -63,12 +61,10 @@ class RemixerRow:
 
 @dataclass(slots=True)
 class RemixRow:
-    new_author: str
     title: str
     source_url: str | None
     remixer_idx: int
-    original_singer_idx: int
-    resinger_idx: int
+    singer_idx: int
     album_idx: int | None
 
 

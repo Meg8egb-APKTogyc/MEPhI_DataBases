@@ -1,36 +1,10 @@
 from __future__ import annotations
 
-import hashlib
 import html
 import re
 from collections.abc import Iterable
 
 from .models import RemixDraft
-
-DEFAULT_RESINGERS = (
-    "Billy Herrington",
-    "Van Darkholme",
-    "Ricardo Milos",
-    "Dunkan",
-    "Mark Wolff",
-    "Steve Rambo",
-)
-
-RESINGER_ALIASES = {
-    "billy herrington": "Billy Herrington",
-    "билли херрингтон": "Billy Herrington",
-    "van darkholme": "Van Darkholme",
-    "ван даркхолм": "Van Darkholme",
-    "ricardo milos": "Ricardo Milos",
-    "рикардо милос": "Ricardo Milos",
-    "dunkan": "Dunkan",
-    "duncan": "Dunkan",
-    "дункан": "Dunkan",
-    "mark wolff": "Mark Wolff",
-    "steve rambo": "Steve Rambo",
-    "dennis": "Dennis",
-    "denis": "Dennis",
-}
 
 GACHI_MARKERS = (
     "gachi",
@@ -344,16 +318,6 @@ def extract_remix_title(raw_title: str, author_raw: str) -> str:
     return fallback if _meaningful_title(fallback) else "Unknown Track"
 
 
-def detect_resinger(text: str) -> str:
-    lowered = text.casefold()
-    for alias, canonical in RESINGER_ALIASES.items():
-        if alias in lowered:
-            return canonical
-
-    digest = hashlib.sha1(text.encode("utf-8")).hexdigest()
-    return DEFAULT_RESINGERS[int(digest, 16) % len(DEFAULT_RESINGERS)]
-
-
 def canonical_tag(tag: str) -> str | None:
     raw = html.unescape(str(tag or "")).strip()
     raw = raw.strip("\"'`«»[]()")
@@ -430,12 +394,10 @@ def make_draft(
 
     return RemixDraft(
         raw_title=title,
-        new_author=artist or "Unknown Artist",
         remix_title=remix_title,
         track=track,
-        original_artist=artist,
+        singer=artist or "Unknown Artist",
         remixer=remixer,
-        resinger=detect_resinger(f"{title} {remixer}"),
         source=source,
         source_url=source_url,
         tags=clean_tags,

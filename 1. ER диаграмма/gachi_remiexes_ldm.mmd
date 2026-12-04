@@ -30,10 +30,10 @@ erDiagram
 
     REMIX {
         _ id PK
-        _ preview
+        _ title
+        _ source_url
         _ remixer_id FK
-        _ original_singer_id FK
-        _ resinger_id FK
+        _ singer_id FK
         _ album_id FK
     }
 
@@ -100,7 +100,6 @@ erDiagram
     REMIXER  ||--o{ REMIX          : ""
     SINGER   ||--o{ REMIXER        : ""
 
-    SINGER   ||--o{ REMIX          : ""
     SINGER   ||--o{ REMIX          : ""
 
     ALBUM    ||--o{ REMIX          : ""

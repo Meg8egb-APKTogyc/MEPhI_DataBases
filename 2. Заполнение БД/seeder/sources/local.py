@@ -48,12 +48,10 @@ def collect(limit: int, seed: int = 42) -> list[RemixDraft]:
         drafts.append(
             RemixDraft(
                 raw_title=title,
-                new_author=artist or "Unknown Artist",
                 remix_title=remix_title,
                 track=track,
-                original_artist=artist,
+                singer=artist or "Unknown Artist",
                 remixer=remixer,
-                resinger=song.get("resinger") or "Billy Herrington",
                 source="local",
                 album_title=song.get("album"),
                 album_year=year if isinstance(year, int) and 1900 <= year <= 2100 else None,

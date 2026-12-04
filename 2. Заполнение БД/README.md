@@ -22,24 +22,27 @@ Python-парсер собирает ремиксы, ищет оригиналы
 cp .env.example .env          # при необходимости поправьте POSTGRES_*
 docker compose up -d
 
-cd "2. Заполнение БД"
 python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
+.venv/bin/pip install -r "2. Заполнение БД/requirements.txt"
+
+cd "2. Заполнение БД"
 
 # первый запуск: пересоздать схему и загрузить данные
-.venv/bin/python -m seeder --source auto --limit 200 --seed 42 --reset
+../.venv/bin/python -m seeder --source auto --limit 200 --seed 42 --reset
 ```
+
+Виртуальное окружение общее для репозитория и лежит в корне: `.venv/`.
 
 Если сеть недоступна, используйте офлайн-режим:
 
 ```bash
-.venv/bin/python -m seeder --source local --limit 200 --seed 42 --reset
+../.venv/bin/python -m seeder --source local --limit 200 --seed 42 --reset
 ```
 
 Проверить сборку и генерацию без записи в БД:
 
 ```bash
-.venv/bin/python -m seeder --source local --limit 200 --dry-run
+../.venv/bin/python -m seeder --source local --limit 200 --dry-run
 ```
 
 ## Что создаётся
@@ -47,7 +50,9 @@ python3 -m venv .venv
 Для `--limit 200` и `--users 100`:
 
 - 200 ремиксов и связанные `singers`, `albums`, `remixers`;
-- у каждого ремикса отдельно хранятся `new_author`, `title`, `source_url`;
+- у каждого ремикса хранятся `title`, `source_url`, `singer_id`, `remixer_id`;
+- `singers` — исполнители оригиналов, чей голос звучит в ремиксах;
+- `remixers` — создатели/загрузчики ремиксов;
 - 20+ тегов и связи `remix_tag`;
 - 50 плейлистов и `playlist_remix`;
 - ~10 000 просмотров, ~5 000 уникальных лайков;
@@ -58,17 +63,19 @@ python3 -m venv .venv
 
 ## Нормализация данных
 
-- `new_author` — автор из заголовка источника (`Смешарики`), либо `Unknown Artist`;
-- `title` — название ремикса без префикса автора, маркеры `(Right version)` и
-  `Gachi Remix` сохраняются;
+- `singer_id` — исполнитель оригинала (`Смешарики`), либо `Unknown Artist`;
+- `title` — название ремикса без префикса исполнителя, маркеры
+  `(Right version)` и `Gachi Remix` сохраняются;
 - `source_url` — ссылка на YouTube/SoundCloud (для `local` может быть `NULL`);
 - теги из SoundCloud разбираются с учётом кавычек, сводятся к каноническим
   значениям (`right version`/`правильная версия` → `right-version`,
   `gachi remix`/`гачи ремикс` → `gachi`), обрывки, неизвестные теги и
   названия песен отбрасываются;
-- имена авторов очищаются от `(ПЕРЕЗАЛИВ)`, `[REUPLOAD]`, `ПРЕМЬЕРА` и
-  предложений вида `Люблю больших, люблю попастых`; если автора не удалось
-  выделить, он ищется через iTunes по названию.
+- имена исполнителей очищаются от `(ПЕРЕЗАЛИВ)`, `[REUPLOAD]`, `ПРЕМЬЕРА` и
+  предложений вида `Люблю больших, люблю попастых`; если исполнителя не
+  удалось выделить, он ищется через iTunes по названию;
+- альбомы частично берутся из fallback/iTunes, частично генерируются как
+  синтетические сборники; не у всех ремиксов есть альбом.
 
 ## Параметры
 

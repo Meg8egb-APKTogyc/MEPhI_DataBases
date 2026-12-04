@@ -4,3 +4,4 @@
 __pycache__/
 *.py[cod]
 .seeder_cache/
+.private/

@@ -17,7 +17,7 @@
 | -------- | -------------- | ----------------------------------------- |
 | USER     | id             | name, pass_hash, role                     |
 | REMIXER  | id             | name, age, registered_at                  |
-| REMIX    | id             | singer_id (FK), resinger_id (FK), preview |
+| REMIX    | id             | title, source_url, singer_id (FK), remixer_id (FK), album_id (FK) |
 | SINGER   | id             | name, age, genre, country                 |
 | PLAYLIST | id             | title, created_at, is_public              |
 | VIEW     | id             | user_id (FK), remix_id (FK), viewed_at    |
@@ -37,8 +37,7 @@
 | PLAYLIST → REMIX  | 1:N       | состоит из               |
 | ALBUM → REMIX     | 1:N       | включает                 |
 | REMIXER → REMIX   | 1:N       | записывает               |
-| SINGER → REMIX    | 1:N       | оригинал для (singer_id) |
-| SINGER → REMIX    | 1:N       | перепевает (resinger_id) |
+| SINGER → REMIX    | 1:N       | поёт в ремиксе (singer_id) |
 | REMIXER → SINGER  | N:1       | предпочитает             |
 | REMIX ↔ TAG       | N:M       | помечен                  |
 | REMIX → CHART     | 1:1       | занимает                 |

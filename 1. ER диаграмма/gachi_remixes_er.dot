@@ -28,8 +28,7 @@ graph ER {
   R_cons       [shape=diamond, style=filled, fillcolor="#FCE4D6", label="состоит из",   width=1.1, height=0.7];
   R_in         [shape=diamond, style=filled, fillcolor="#FCE4D6", label="включает",     width=1.1, height=0.7];
   R_rec        [shape=diamond, style=filled, fillcolor="#FCE4D6", label="записывает",   width=1.1, height=0.7];
-  R_orig       [shape=diamond, style=filled, fillcolor="#FCE4D6", label="оригинал для", width=1.2, height=0.7];
-  R_resing     [shape=diamond, style=filled, fillcolor="#FCE4D6", label="перепевает",   width=1.1, height=0.7];
+  R_orig       [shape=diamond, style=filled, fillcolor="#FCE4D6", label="поёт в", width=1.2, height=0.7];
   R_pref       [shape=diamond, style=filled, fillcolor="#FCE4D6", label="предпочитает", width=1.2, height=0.7];
   R_tag        [shape=diamond, style=filled, fillcolor="#FCE4D6", label="помечен",      width=1.0, height=0.7];
   R_place      [shape=diamond, style=filled, fillcolor="#FCE4D6", label="занимает",     width=1.0, height=0.7];
@@ -61,10 +60,13 @@ graph ER {
 
   // --- REMIX ---
   Rx_id      [shape=ellipse, label=<<u>id</u>>];
-  Rx_singer  [shape=ellipse, label="singer_id",   style=dashed];
-  Rx_resing  [shape=ellipse, label="resinger_id", style=dashed];
-  Rx_preview [shape=ellipse, label="preview"];
-  REMIX -- Rx_id; REMIX -- Rx_singer; REMIX -- Rx_resing; REMIX -- Rx_preview;
+  Rx_title   [shape=ellipse, label="title"];
+  Rx_url     [shape=ellipse, label="source_url"];
+  Rx_remixer [shape=ellipse, label="remixer_id", style=dashed];
+  Rx_singer  [shape=ellipse, label="singer_id",  style=dashed];
+  Rx_album   [shape=ellipse, label="album_id",   style=dashed];
+  REMIX -- Rx_id; REMIX -- Rx_title; REMIX -- Rx_url;
+  REMIX -- Rx_remixer; REMIX -- Rx_singer; REMIX -- Rx_album;
 
   // --- SINGER ---
   S_id      [shape=ellipse, label=<<u>id</u>>];
@@ -142,9 +144,6 @@ graph ER {
 
   SINGER   -- R_orig       [label="1"];
   R_orig   -- REMIX        [label="N"];
-
-  SINGER   -- R_resing     [label="1"];
-  R_resing -- REMIX        [label="N"];
 
   REMIXER  -- R_pref       [label="N"];
   R_pref   -- SINGER       [label="1"];

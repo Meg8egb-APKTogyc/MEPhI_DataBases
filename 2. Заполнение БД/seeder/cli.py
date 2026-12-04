@@ -116,14 +116,13 @@ def _enrich(drafts: list[RemixDraft], args: argparse.Namespace) -> None:
         for index, draft in enumerate(drafts, start=1):
             if draft.album_title and draft.country:
                 continue
-            info = itunes_client.find_original(draft.original_artist, draft.track)
+            info = itunes_client.find_original(draft.singer, draft.track)
             if not info and mb_client is not None:
-                info = mb_client.find_original(draft.original_artist, draft.track)
+                info = mb_client.find_original(draft.singer, draft.track)
             if info:
                 artist = sanitize_artist(info.artist)
                 if artist:
-                    draft.original_artist = artist
-                    draft.new_author = artist
+                    draft.singer = artist
                 draft.album_title = draft.album_title or info.album
                 draft.album_year = draft.album_year or info.year
                 draft.country = draft.country or info.country
