@@ -3,34 +3,34 @@
   "comparison": "Порядок строк не важен; имена столбцов не важны; количество и порядок столбцов важны.",
   "tasks": {
     "01": {
-      "hash": "55b1c5eb15677b3203c958ef0454cdf694f0a88a25acc43dcf75698edd818a26"
+      "hash": "33dc112ed47f7072600993211f159e1000efcc9a7cea7f6270842b98de6c01d2"
     },
     "02": {
-      "hash": "e1bcd017cd20970a4a5c8228dcf1d59427e55581092a1792fcbf66798bed64f9"
+      "hash": "aacf6ace67a36f88ba57a2b858bd60fe9be97e2039f77ddb58ee37b5981e4ed2"
     },
     "03": {
-      "hash": "a1c5399c02030f694b5c86c77f2f690abe7ef225e25548bcc5958d69c69080a0"
+      "hash": "af69f9f05bc87287f434f53ad7d32e1b3efba6444555fcefdfb1c77f35872e68"
     },
     "04": {
-      "hash": "7ebed7e52aac08235aabd5b86f94ce30486a66ff455b7e4ee1626e5a827c5666"
+      "hash": "12c187000f31d4cf6a4171f22efe0069c837b7a520aae51b232ba585081b652f"
     },
     "05": {
-      "hash": "d0722fb0af28ae0c374efa3d22eb4cd239aefbba4509099a5a66099420bb52a9"
+      "hash": "cf06cdeae81f95c1cce490ba96a7fccb33a26e3a8872219a9e1e106c85310efd"
     },
     "06": {
-      "hash": "38f3867d8f531971c0fdd51fea4d415282b3949486be5ca8a31816e862819376"
+      "hash": "ce390b9fed449031926e936188a1034a3f00554249c3516a7dbea139c7509faf"
     },
     "07": {
-      "hash": "944987f9bb0a209f1a87feb751c151c144d0da04dae3357630474990ae0b8926"
+      "hash": "2c8a304ce218eb0aaf975bbed200c49fe178198f23584d922deadbe21ffa9793"
     },
     "08": {
-      "hash": "340df88b7902b9a8004b7509f4ffbb0224933027340546328b4c5a09a2c83930"
+      "hash": "4357150261d201cbae0545966ca2d800c802762584badb876153b6af845d4c47"
     },
     "09": {
-      "hash": "27f2a627f3d9405944dd8fe448fff95cee01700a7f22197d7a04a3b5001e1c07"
+      "hash": "c2231ef9657c4246c150efd705937a57bdd9038fcfdabc59123c1c2c3175e870"
     },
     "10": {
-      "hash": "00b236a28e81bd425fc55083d1df22d94f99f00f1e3fbfdb416d962582806556"
+      "hash": "156a3ea1a9f65a86d54d1faa0a94be658166d007664eb30f62fd5242252b4563"
     }
   }
 }
