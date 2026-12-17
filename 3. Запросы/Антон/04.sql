@@ -22,6 +22,6 @@ LEFT JOIN (
     FROM views
     GROUP BY remix_id
 ) rv ON remixes.id = rv.remix_id
-GROUP BY singers.id
+GROUP BY singers.id, singers.name
 ORDER BY total_views DESC, singers.name
 LIMIT 10
