@@ -1,0 +1,541 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T2A]{fontenc}
+\usepackage[russian]{babel}
+\usepackage{graphicx}
+\usepackage{longtable}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{geometry}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{listings}
+\usepackage{xcolor}
+
+\geometry{margin=2cm}
+
+\graphicspath{{./}{SQL/}{sql/}{figures/}}
+
+\lstset{
+    basicstyle=\ttfamily\small,
+    breaklines=true,
+    frame=single,
+    numbers=left,
+    numberstyle=\tiny,
+    keywordstyle=\color{blue},
+    commentstyle=\color{gray},
+    stringstyle=\color{red!70!black},
+    showstringspaces=false,
+    tabsize=4,
+    texcl=true,
+    extendedchars=true,
+    inputencoding=utf8
+}
+
+\title{Сервис гачи-ремиксов — база данных}
+\author{}
+\date{}
+
+\begin{document}
+
+\maketitle
+\thispagestyle{empty}
+
+% =========================================================
+\section{Задание}
+Цель работы — спроектировать, реализовать и заполнить реляционную базу данных для сервиса публикации, прослушивания и обсуждения гачи-ремиксов, а также продемонстрировать выполнение SQL-запросов разного уровня сложности.
+
+В рамках работы необходимо:
+\begin{enumerate}
+    \item Выполнить концептуальное, логическое и физическое моделирование базы данных.
+    \item Реализовать схему БД в СУБД PostgreSQL (с использованием Docker).
+    \item Разработать и запустить сидер для генерации и загрузки тестовых данных.
+    \item Написать набор SQL-запросов: простые, средней сложности и сложные (с рекурсией, оконными функциями, регулярными выражениями, анти-джойнами).
+\end{enumerate}
+
+% =========================================================
+\section{Концептуальное моделирование базы данных}
+
+\subsection{Обзор предметной области}
+Предметная область: сервис публикации, прослушивания и обсуждения гачи-ремиксов.
+
+Основной сценарий: пользователь регистрируется $\rightarrow$ певец выпускает ремикс $\rightarrow$ ремиксер загружает ремикс $\rightarrow$ трек попадает в ленту, плейлисты и альбомы $\rightarrow$ другие пользователи ставят лайки, пишут комментарии и проставляют теги $\rightarrow$ система формирует чарт популярности.
+
+\subsection{Описание сущностей и их атрибутов}
+\begin{longtable}{|>{\raggedright\arraybackslash}p{3cm}|>{\raggedright\arraybackslash}p{3cm}|>{\raggedright\arraybackslash}p{8cm}|}
+\caption{Список сущностей} \\
+\hline
+\textbf{Сущность} & \textbf{Первичный ключ} & \textbf{Атрибуты} \\
+\hline
+\endfirsthead
+\hline
+\textbf{Сущность} & \textbf{Первичный ключ} & \textbf{Атрибуты} \\
+\hline
+\endhead
+\hline
+\endfoot
+USER & id & name, pass\_hash, role \\
+\hline
+REMIXER & id & name, age, registered\_at \\
+\hline
+REMIX & id & title, source\_url, remixer\_id (FK), singer\_id (FK), album\_id (FK) \\
+\hline
+SINGER & id & name, age, genre, country \\
+\hline
+PLAYLIST & id & title, created\_at, is\_public \\
+\hline
+VIEW & id & user\_id (FK), remix\_id (FK), viewed\_at \\
+\hline
+ALBUM & id & title, year \\
+\hline
+TAG & id & label, created\_at, creator\_id (FK) \\
+\hline
+CHART & remix\_id (FK) & place, views \\
+\hline
+COMMENT & id & text, created\_at, user\_id (FK), remix\_id (FK), parent\_id (FK) \\
+\hline
+LIKE & id & created\_at, user\_id (FK), remix\_id (FK) \\
+\hline
+\end{longtable}
+
+\subsection{Описание связей между сущностями}
+\begin{longtable}{|>{\raggedright\arraybackslash}p{5.5cm}|>{\raggedright\arraybackslash}p{3cm}|>{\raggedright\arraybackslash}p{7cm}|}
+\caption{Список связей} \\
+\hline
+\textbf{Связь} & \textbf{Кардинальность} & \textbf{Смысл} \\
+\hline
+\endfirsthead
+\hline
+\textbf{Связь} & \textbf{Кардинальность} & \textbf{Смысл} \\
+\hline
+\endhead
+\hline
+\endfoot
+USER $\rightarrow$ PLAYLIST & 1:N & создаёт \\
+\hline
+USER $\rightarrow$ VIEW & 1:N & слушает \\
+\hline
+VIEW $\rightarrow$ REMIX & N:1 & относится к \\
+\hline
+PLAYLIST $\rightarrow$ REMIX & 1:N & состоит из \\
+\hline
+ALBUM $\rightarrow$ REMIX & 1:N & включает \\
+\hline
+REMIXER $\rightarrow$ REMIX & 1:N & записывает \\
+\hline
+SINGER $\rightarrow$ REMIX & 1:N & оригинал для (singer\_id) \\
+\hline
+REMIXER $\rightarrow$ SINGER & N:1 & предпочитает \\
+\hline
+REMIX $\leftrightarrow$ TAG & N:M & помечен \\
+\hline
+REMIX $\rightarrow$ CHART & 1:1 & занимает \\
+\hline
+USER $\rightarrow$ COMMENT & 1:N & пишет \\
+\hline
+COMMENT $\rightarrow$ REMIX & N:1 & о \\
+\hline
+COMMENT $\rightarrow$ COMMENT & 1:N & ответ на (рекурсия) \\
+\hline
+USER $\rightarrow$ LIKE & 1:N & ставит \\
+\hline
+LIKE $\rightarrow$ REMIX & N:1 & получает \\
+\hline
+USER $\rightarrow$ TAG & 1:N & создаёт (creator\_id) \\
+\hline
+\end{longtable}
+
+\subsection{Ограничения предметной области}
+\begin{enumerate}
+    \item Один к одному для чарта. У ремикса ровно одна запись в CHART.
+    \item Ссылочная целостность. Удаление REMIX каскадно удаляет связанные LIKE, COMMENT, VIEW и запись CHART. Удаление USER каскадно удаляет его VIEW, LIKE, COMMENT и созданные TAG. Удаление REMIXER каскадно удаляет его REMIX.
+    \item Разграничение прав доступа. Только REMIXER публикует ремиксы; PLAYLIST.is\_public ограничивает видимость плейлистов.
+    \item Отсутствие циклов в COMMENT. Комментарий не может быть ответом сам на себя; ответ относится к тому же ремиксу.
+    \item REMIXER и USER независимы. Автор ремикса может существовать без учётной записи в сервисе.
+\end{enumerate}
+
+\subsection{ER-диаграмма}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.9\textwidth,height=0.82\textheight,keepaspectratio]{gachi_remixes_er.png}
+    \caption{Концептуальная (ER) модель базы данных}
+    \label{fig:conceptual}
+\end{figure}
+
+% =========================================================
+\clearpage
+\section{Логическое моделирование базы данных}
+
+\subsection{Логическая модель базы данных}
+На логическом уровне сущности преобразованы в отношения, а связи «многие ко многим» развёрнуты через связующие таблицы:
+\begin{itemize}
+    \item \texttt{playlist\_remix} (playlist\_id, remix\_id) — связь PLAYLIST $\leftrightarrow$ REMIX;
+    \item \texttt{remix\_tag} (remix\_id, tag\_id) — связь REMIX $\leftrightarrow$ TAG;
+    \item рекурсивная связь в \texttt{comments} через атрибут \texttt{parent\_id};
+    \item связь 1:1 с чартом реализована первичным ключом \texttt{remix\_id} в таблице \texttt{chart}.
+\end{itemize}
+
+Схема приведена к третьей нормальной форме (3НФ): устранены транзитивные зависимости, все неключевые атрибуты зависят только от первичного ключа.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.9\textwidth,height=0.82\textheight,keepaspectratio]{gachi_remixes_ldm.png}
+    \caption{Логическая модель базы данных}
+    \label{fig:logical}
+\end{figure}
+
+% =========================================================
+\clearpage
+\section{Физическое моделирование базы данных}
+
+\subsection{Выбор СУБД}
+В качестве СУБД выбрана \textbf{PostgreSQL 18}. Обоснование выбора:
+\begin{itemize}
+    \item поддержка ACID-транзакций и строгой ссылочной целостности (внешние ключи, \texttt{ON DELETE CASCADE/RESTRICT/SET NULL});
+    \item наличие рекурсивных CTE (\texttt{WITH RECURSIVE}) для обхода иерархии комментариев;
+    \item оконные функции (\texttt{ROW\_NUMBER}, \texttt{RANK}, \texttt{LAG}, \texttt{SUM OVER}) для аналитики;
+    \item полноценные регулярные выражения (\texttt{\textasciitilde}, \texttt{\textasciitilde*});
+    \item типы \texttt{timestamptz}, \texttt{bigserial}, \texttt{smallint} и встроенные ограничения \texttt{CHECK}/\texttt{UNIQUE};
+    \item удобное развёртывание в контейнере Docker.
+\end{itemize}
+
+\subsection{Физическая модель базы данных}
+Физическая модель определяет типы данных, первичные и внешние ключи, индексы (создаваемые автоматически для PK и UNIQUE), а также каскадные политики.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.9\textwidth,height=0.82\textheight,keepaspectratio]{gachi_remixes_fdm.png}
+    \caption{Физическая модель базы данных}
+    \label{fig:physical}
+\end{figure}
+
+% =========================================================
+\clearpage
+\section{Реализация базы данных}
+
+\subsection{Создание таблиц}
+Схема базы данных из 13 таблиц создаётся скриптом \texttt{01\_schema.sql} в одной транзакции: предварительно старые таблицы удаляются через \texttt{DROP TABLE ... CASCADE}, затем создаются новые с учётом ссылочной целостности.
+
+\subsection{Определение первичных и внешних ключей}
+\begin{itemize}
+    \item \textbf{Первичные ключи:} суррогатные \texttt{bigserial} в основных таблицах (\texttt{singers}, \texttt{albums}, \texttt{users}, \texttt{remixers}, \texttt{remixes}, \texttt{playlists}, \texttt{tags}, \texttt{views}, \texttt{comments}, \texttt{likes}); составные PK в \texttt{playlist\_remix(playlist\_id, remix\_id)} и \texttt{remix\_tag(remix\_id, tag\_id)}; PK+FK \texttt{chart.remix\_id} (связь 1:1 с \texttt{remixes}).
+    \item \textbf{Внешние ключи:} \texttt{remixes} ссылается на \texttt{remixers}, \texttt{singers} и \texttt{albums} (через \texttt{remixer\_id}, \texttt{singer\_id}, \texttt{album\_id}); \texttt{playlists}, \texttt{tags}, \texttt{views}, \texttt{comments}, \texttt{likes} — на \texttt{users}; \texttt{comments.parent\_id} — на \texttt{comments.id}; \texttt{remixers.favorite\_singer\_id} — на \texttt{singers.id}.
+    \item \textbf{Политики удаления:} \texttt{ON DELETE CASCADE} для зависимых сущностей, \texttt{RESTRICT} для \texttt{singers} в \texttt{remixes}, \texttt{SET NULL} для \texttt{albums} и \texttt{favorite\_singer\_id}.
+\end{itemize}
+
+\subsection{Определение ограничений целостности}
+\begin{itemize}
+    \item \texttt{CHECK (age BETWEEN 0 AND 150)} — в \texttt{singers}, \texttt{remixers};
+    \item \texttt{CHECK (year BETWEEN 1900 AND 2100)} — в \texttt{albums};
+    \item \texttt{CHECK (role IN ('user','moderator','admin'))} и \texttt{UNIQUE (name)} — в \texttt{users};
+    \item \texttt{UNIQUE (user\_id, remix\_id)} — в \texttt{likes};
+    \item \texttt{CHECK (place > 0)}, \texttt{CHECK (views >= 0)} — в \texttt{chart};
+    \item \texttt{CHECK (parent\_id IS NULL OR parent\_id <> id)} — запрет самоссылки комментария;
+    \item \texttt{NOT NULL} на всех обязательных полях.
+\end{itemize}
+
+% =========================================================
+\clearpage
+\section{Заполнение базы данных}
+
+\subsection{Подключение к базе данных}
+СУБД PostgreSQL 18 развёрнута в Docker-контейнере \texttt{mephi-postgres}. Параметры подключения читаются из \texttt{.env}, запуск и заполнение выполняются командами:
+\begin{lstlisting}[language=bash]
+docker compose up -d
+python -m seeder --reset --limit 200 --seed 42 --users 100
+\end{lstlisting}
+
+\subsection{Генерация и заполнение таблиц данными}
+Данные генерируются Python-сидером (\texttt{seeder/}):
+\begin{itemize}
+    \item \texttt{sources/} — сбор черновиков ремиксов (YouTube / SoundCloud / локальный fallback) и обогащение через iTunes / MusicBrainz;
+    \item \texttt{normalize.py} — очистка имён исполнителей и дедупликация;
+    \item \texttt{generate.py} — детерминированная генерация связанных сущностей (\texttt{users}, \texttt{singers}, \texttt{albums}, \texttt{remixers}, \texttt{remixes}, \texttt{tags}, \texttt{playlists}, \texttt{views}, \texttt{likes}, \texttt{comments}, \texttt{chart}) по заданному \texttt{seed};
+    \item \texttt{loader.py} — загрузка в PostgreSQL в одной транзакции с сохранением ссылочной целостности.
+\end{itemize}
+
+\subsection{Демонстрация результатов заполнения таблиц}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.9\textwidth]{feed.png}
+    \caption{Результаты заполнения базы данных}
+    \label{fig:feed}
+\end{figure}
+
+% =========================================================
+\clearpage
+\section{Выполнение SQL-запросов}
+
+\subsection{Простые запросы}
+
+\textbf{Запрос 1.} Вывести имя и возраст самого младшего исполнителя, у которого указаны жанр и возраст. При равенстве возраста выбрать исполнителя с меньшим \texttt{id}.
+
+\begin{lstlisting}[language=SQL]
+SELECT
+    name,
+    age
+FROM singers
+WHERE genre IS NOT NULL AND age IS NOT NULL
+ORDER BY age, id
+LIMIT 1;
+\end{lstlisting}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\textwidth]{art_1.png}
+    \caption{Результат запроса 1}
+\end{figure}
+
+\textbf{Запрос 2.} Посчитать общее количество ремиксеров, у которых не указан любимый исполнитель.
+
+\begin{lstlisting}[language=SQL]
+SELECT
+    count(*) AS cnt
+FROM remixers
+WHERE favorite_singer_id IS NULL;
+\end{lstlisting}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.6\textwidth]{art_2.png}
+    \caption{Результат запроса 2}
+\end{figure}
+
+\textbf{Запрос 3.} Разделить записи таблицы \texttt{chart} на три категории по месту (\texttt{top\_10}, \texttt{top\_50}, \texttt{rest}) и для каждой вывести количество записей, максимум и минимум просмотров.
+
+\begin{lstlisting}[language=SQL]
+SELECT
+    CASE
+        WHEN place <= 10 THEN 'top_10'
+        WHEN place <= 50 THEN 'top_50'
+        ELSE 'rest'
+    END AS category,
+    count(*) AS cnt,
+    max(views) AS max_views,
+    min(views) AS min_views
+FROM chart
+WHERE views > 0
+GROUP BY 1
+ORDER BY cnt DESC, category ASC
+LIMIT 5;
+\end{lstlisting}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\textwidth]{art_3.png}
+    \caption{Результат запроса 3}
+\end{figure}
+
+\subsection{Запросы средней сложности}
+
+\textbf{Запрос 4.} Для каждого альбома с хотя бы одним ремиксом вывести название, число ремиксов и число различных исполнителей.
+
+\begin{lstlisting}[language=SQL]
+SELECT
+    albums.title AS album_title,
+    count(*) AS remixes_count,
+    count(DISTINCT remixes.singer_id) AS singers_count
+FROM albums
+JOIN remixes ON albums.id = remixes.album_id
+GROUP BY albums.id, albums.title
+ORDER BY remixes_count DESC, album_title
+LIMIT 10;
+\end{lstlisting}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\textwidth]{art_4.png}
+    \caption{Результат запроса 4}
+\end{figure}
+
+\textbf{Запрос 5.} Найти ремиксеров с ремиксом, содержащим \texttt{'remix'} в названии, который никогда не попадал в \texttt{chart}; вывести число таких ремиксов и лайков. Приведены два способа (анти-джойн через \texttt{NOT EXISTS} и через \texttt{LEFT JOIN ... IS NULL}).
+
+\begin{lstlisting}[language=SQL]
+-- Способ 1 (NOT EXISTS)
+SELECT
+    remixers.name AS name,
+    count(DISTINCT remixes.id) AS remixes_count,
+    count(likes.id) AS likes_count
+FROM remixers
+JOIN remixes ON remixers.id = remixes.remixer_id
+LEFT JOIN likes ON remixes.id = likes.remix_id
+WHERE lower(remixes.title) LIKE '%remix%'
+  AND NOT EXISTS (
+      SELECT 1
+      FROM chart
+      WHERE chart.remix_id = remixes.id
+  )
+GROUP BY remixers.id, remixers.name
+ORDER BY likes_count DESC, remixes_count DESC, name
+LIMIT 10;
+
+-- Способ 2 (LEFT JOIN ... IS NULL)
+SELECT
+    remixers.name AS name,
+    count(DISTINCT remixes.id) AS remixes_count,
+    count(likes.id) AS likes_count
+FROM remixers
+JOIN remixes ON remixers.id = remixes.remixer_id
+LEFT JOIN likes ON remixes.id = likes.remix_id
+LEFT JOIN chart ON chart.remix_id = remixes.id
+WHERE lower(remixes.title) LIKE '%remix%'
+  AND chart.remix_id IS NULL
+GROUP BY remixers.id, remixers.name
+ORDER BY likes_count DESC, remixes_count DESC, name
+LIMIT 10;
+\end{lstlisting}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\textwidth]{art_5.png}
+    \caption{Результат запроса 5}
+\end{figure}
+
+\textbf{Запрос 6.} Для каждого пользователя с публичными плейлистами вывести число публичных плейлистов и среднее число ремиксов в одном плейлисте.
+
+\begin{lstlisting}[language=SQL]
+SELECT
+    users.name AS name,
+    count(DISTINCT playlists.id) AS public_playlists,
+    round(
+        count(playlist_remix.remix_id)::numeric
+        / count(DISTINCT playlists.id),
+        1
+    ) AS avg_remixes
+FROM users
+JOIN playlists ON users.id = playlists.user_id
+LEFT JOIN playlist_remix ON playlists.id = playlist_remix.playlist_id
+WHERE playlists.is_public = true
+GROUP BY users.id, users.name
+ORDER BY avg_remixes DESC, name
+LIMIT 10;
+\end{lstlisting}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\textwidth]{art_6.png}
+    \caption{Результат запроса 6}
+\end{figure}
+
+\textbf{Запрос 7.} Для каждого ремиксера с хотя бы одним ремиксом вывести число ремиксов, суммарные лайки и среднее число лайков на ремикс.
+
+\begin{lstlisting}[language=SQL]
+SELECT
+    remixers.name AS name,
+    count(DISTINCT remixes.id) AS remixes_count,
+    count(likes.id) AS total_likes,
+    round(
+        count(likes.id)::numeric / count(DISTINCT remixes.id),
+        1
+    ) AS avg_likes
+FROM remixers
+JOIN remixes ON remixers.id = remixes.remixer_id
+LEFT JOIN likes ON remixes.id = likes.remix_id
+GROUP BY remixers.id, remixers.name
+HAVING count(DISTINCT remixes.id) >= 1
+ORDER BY total_likes DESC, name
+LIMIT 10;
+\end{lstlisting}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\textwidth]{art_7.png}
+    \caption{Результат запроса 7}
+\end{figure}
+
+\subsection{Сложные запросы}
+
+\textbf{Запрос 8.} С помощью рекурсивного CTE для каждого ремикса с веткой комментариев вывести общее число комментариев, число глубоких комментариев и максимальную глубину.
+
+\begin{lstlisting}[language=SQL]
+WITH RECURSIVE my_cte AS (
+    SELECT
+        comments.id,
+        comments.remix_id,
+        0 AS depth
+    FROM comments
+    WHERE comments.parent_id IS NULL
+
+    UNION ALL
+
+    SELECT
+        comments.id,
+        comments.remix_id,
+        my_cte.depth + 1 AS depth
+    FROM comments
+    JOIN my_cte ON comments.parent_id = my_cte.id
+)
+SELECT
+    remixes.title AS remix_title,
+    count(*) AS total_comments,
+    count(*) FILTER (WHERE my_cte.depth >= 1) AS deep_comments,
+    max(my_cte.depth) AS max_depth
+FROM my_cte
+JOIN remixes ON remixes.id = my_cte.remix_id
+GROUP BY remixes.id, remixes.title
+HAVING max(my_cte.depth) >= 1
+ORDER BY max_depth DESC, deep_comments DESC, remix_title
+LIMIT 10;
+\end{lstlisting}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\textwidth]{art_8.png}
+    \caption{Результат запроса 8}
+\end{figure}
+
+\textbf{Запрос 9.} Вывести просмотры ремиксов за 2025 год: название, имя пользователя, дату и номер просмотра внутри месяца (оконная функция \texttt{ROW\_NUMBER}).
+
+\begin{lstlisting}[language=SQL]
+SELECT
+    remixes.title AS title,
+    users.name AS user_name,
+    to_char(views.viewed_at, 'YYYY-MM-DD') AS view_date,
+    row_number() OVER (
+        PARTITION BY date_trunc('month', views.viewed_at)
+        ORDER BY views.viewed_at DESC
+    ) AS rn_in_month
+FROM views
+JOIN remixes ON remixes.id = views.remix_id
+JOIN users ON users.id = views.user_id
+WHERE views.viewed_at >= '2025-01-01'
+  AND views.viewed_at < '2026-01-01'
+ORDER BY view_date DESC, title
+LIMIT 10;
+\end{lstlisting}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\textwidth]{art_9.png}
+    \caption{Результат запроса 9}
+\end{figure}
+
+\textbf{Запрос 10.} Найти исполнителей с пробелом или дефисом в имени (регулярное выражение) и вывести число их ремиксов и лайков.
+
+\begin{lstlisting}[language=SQL]
+SELECT
+    singers.name AS name,
+    count(DISTINCT remixes.id) AS remixes_count,
+    count(likes.id) AS total_likes
+FROM singers
+JOIN remixes ON remixes.singer_id = singers.id
+LEFT JOIN likes ON likes.remix_id = remixes.id
+WHERE singers.name ~ '[ -]'
+GROUP BY singers.id, singers.name
+ORDER BY total_likes DESC, remixes_count DESC, name
+LIMIT 10;
+\end{lstlisting}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\textwidth]{art_10.png}
+    \caption{Результат запроса 10}
+\end{figure}
+
+% =========================================================
+\clearpage
+\section{Заключение}
+В ходе работы спроектирована и реализована база данных сервиса гачи-ремиксов в СУБД PostgreSQL 18. Построены концептуальная, логическая и физическая модели, реализована схема с ограничениями целостности и каскадными политиками, разработан Python-сидер для генерации и загрузки данных. Продемонстрированы SQL-запросы простого, среднего и сложного уровней, покрывающие агрегацию, соединения, анти-джойны, рекурсивные CTE, оконные функции, работу с датами и регулярные выражения.
+
+\end{document}
