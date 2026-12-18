@@ -535,7 +535,372 @@ LIMIT 10;
 
 % =========================================================
 \clearpage
+\section{Дополнительный набор SQL-запросов (Антон)}
+
+Второй набор из 10 заданий к той же базе данных отсортирован по возрастанию сложности: от простых запросов с агрегацией до рекурсивных CTE и оконных функций. Решения расположены в каталоге \texttt{3. Запросы/Антон/} в файлах \texttt{01.sql}--\texttt{10.sql}. Для задания 7 приведены три эквивалентных способа решения (\texttt{07.sql}, \texttt{07\_alt1.sql}, \texttt{07\_alt2.sql}).
+
+Корректность запросов проверяется автоматически: \texttt{check.py} сравнивает результат каждого задания с эталоном, а \texttt{check\_never.py} проверяет совпадение всех трёх вариантов задания 7. Эталонные результаты хранятся в \texttt{expected.json} в виде SHA-256-хэшей. Все 10 заданий и 3 варианта задания 7 успешно пройдены.
+
+\subsection{Простые запросы}
+
+\textbf{Запрос 1.} Для каждого жанра, в котором хотя бы 5 исполнителей, вывести жанр, число исполнителей и средний возраст, округлённый до одного знака после запятой. Жанры \texttt{NULL} не учитываются.
+
+\begin{lstlisting}[language=SQL]
+SELECT
+    genre,
+    count(*) as singers,
+    round(avg(age), 1) as avg_age
+FROM  singers
+WHERE genre IS NOT NULL
+GROUP BY genre
+HAVING count(*) >= 5;
+\end{lstlisting}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.6\textwidth]{ant_1.png}
+    \caption{Результат запроса 1 (набор Антона)}
+\end{figure}
+
+\textbf{Запрос 2.} Для каждого пользователя, у которого есть хотя бы один лайк и хотя бы один комментарий, вывести имя, количество лайков, количество комментариев и отношение лайков к комментариям, округлённое до двух знаков после запятой.
+
+\begin{lstlisting}[language=SQL]
+SELECT
+    name,
+    l.cnt as likes,
+    c.cnt as comments,
+    round(l.cnt::numeric / c.cnt::numeric, 2) as ratio
+FROM users
+LEFT JOIN (
+    SELECT
+        user_id,
+        count(*) as cnt
+    FROM likes
+    GROUP BY user_id
+) l on users.id = l.user_id
+LEFT JOIN (
+    SELECT
+        user_id,
+        count(*) as cnt
+    FROM comments
+    GROUP BY user_id
+) c on users.id = c.user_id
+WHERE l.cnt > 0 and c.cnt > 0
+ORDER BY ratio DESC, likes DESC, name
+LIMIT 10;
+\end{lstlisting}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\textwidth]{ant_2.png}
+    \caption{Результат запроса 2 (набор Антона)}
+\end{figure}
+
+\textbf{Запрос 3.} Для каждого тега, к которому привязано хотя бы 10 ремиксов, вывести метку, количество ремиксов и среднее число просмотров на один ремикс, округлённое до одного знака после запятой. Ремиксы без просмотров считаются как 0.
+
+\begin{lstlisting}[language=SQL]
+SELECT
+    tags.label as label,
+    count(DISTINCT remix_tag.remix_id) as remixes,
+    round(COALESCE(sum(v.views), 0)::numeric
+              / count(DISTINCT remix_tag.remix_id), 1) as avg_views
+FROM tags
+LEFT JOIN remix_tag ON tags.id = remix_tag.tag_id
+LEFT JOIN (
+    SELECT
+        remix_id,
+        count(*) as views
+    FROM views
+    GROUP BY remix_id
+) v ON remix_tag.remix_id = v.remix_id
+GROUP BY label
+HAVING count(DISTINCT remix_tag.remix_id) >= 10
+ORDER BY avg_views DESC, label
+LIMIT 10;
+\end{lstlisting}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.65\textwidth]{ant_3.png}
+    \caption{Результат запроса 3 (набор Антона)}
+\end{figure}
+
+\subsection{Запросы средней сложности}
+
+\textbf{Запрос 4.} Для каждого исполнителя посчитать количество его ремиксов и суммарное число просмотров этих ремиксов. Вывести ранг по суммарным просмотрам (\texttt{RANK}), имя, количество ремиксов и суммарные просмотры.
+
+\begin{lstlisting}[language=SQL]
+SELECT
+    RANK() OVER (ORDER BY COALESCE(sum(cnt_views), 0) DESC) as rnk,
+    singers.name,
+    COUNT(DISTINCT remixes.id)  as remixes,
+    COALESCE(sum(cnt_views), 0) as total_views
+FROM singers
+LEFT JOIN remixes ON singers.id = remixes.singer_id
+LEFT JOIN (
+    SELECT
+        count(*) as cnt_views,
+        remix_id
+    FROM views
+    GROUP BY remix_id
+) rv ON remixes.id = rv.remix_id
+GROUP BY singers.id, singers.name
+ORDER BY total_views DESC, singers.name
+LIMIT 10;
+\end{lstlisting}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\textwidth]{ant_4.png}
+    \caption{Результат запроса 4 (набор Антона)}
+\end{figure}
+
+\textbf{Запрос 5.} Для каждого исполнителя, у которого хотя бы 2 ремикса с \texttt{Right Version} в названии (без учёта регистра), найти самый просматриваемый из таких ремиксов. При равенстве просмотров выбирается ремикс с меньшим \texttt{id}. Вывести имя исполнителя, название ремикса, число просмотров, общее число таких ремиксов и категорию популярности: \texttt{high} при \texttt{views >= 300}, \texttt{medium} при \texttt{views >= 100}, иначе \texttt{low}.
+
+\begin{lstlisting}[language=SQL]
+WITH ranked AS (
+    SELECT
+        s.name as singer_name,
+        r.title as title,
+        v.cnt as views,
+        row_number() OVER (
+            PARTITION BY r.singer_id
+            ORDER BY COALESCE(v.cnt, 0) DESC, r.id
+        ) as rn,
+        count(*) OVER (
+            PARTITION BY r.singer_id
+        ) as singer_remixes
+    FROM singers AS s
+    JOIN remixes r ON s.id = r.singer_id AND r.title ~* 'right version'
+    LEFT JOIN (
+        SELECT
+            remix_id,
+            count(*) AS cnt
+        FROM views
+        GROUP BY remix_id
+    ) v ON v.remix_id = r.id
+)
+SELECT
+    singer_name,
+    title,
+    views,
+    singer_remixes,
+    CASE
+        WHEN views >= 300 THEN 'high'
+        WHEN views >= 100 THEN 'medium'
+        ELSE 'low'
+    END AS popularity
+FROM ranked
+WHERE rn = 1 and singer_remixes >= 2
+ORDER BY views DESC, singer_name
+LIMIT 15;
+\end{lstlisting}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{ant_5.png}
+    \caption{Результат запроса 5 (набор Антона)}
+\end{figure}
+
+\textbf{Запрос 6.} Для каждого плейлиста, в котором хотя бы 10 ремиксов и больше 5 различных исполнителей, вывести название, количество ремиксов, количество различных исполнителей, суммарное число лайков на эти ремиксы и среднее число просмотров на ремикс, округлённое до одного знака после запятой.
+
+\begin{lstlisting}[language=SQL]
+WITH remix_stats AS (
+    SELECT
+        r.id,
+        r.singer_id,
+        COALESCE(l.cnt, 0) AS likes,
+        COALESCE(v.cnt, 0) AS views
+    FROM remixes r
+    LEFT JOIN (SELECT remix_id, COUNT(*) AS cnt FROM likes GROUP BY remix_id) l
+        ON l.remix_id = r.id
+    LEFT JOIN (SELECT remix_id, COUNT(*) AS cnt FROM views GROUP BY remix_id) v
+        ON v.remix_id = r.id
+)
+SELECT
+    p.title,
+    count(DISTINCT rs.id) as remixes,
+    count(DISTINCT rs.singer_id) as singers,
+    sum(rs.likes) as likes,
+    round(sum(rs.views)::numeric / count(DISTINCT rs.id), 1) AS avg_views
+FROM playlists as p
+JOIN playlist_remix as pr ON p.id = pr.playlist_id
+JOIN remix_stats as rs ON pr.remix_id = rs.id
+GROUP BY p.id, p.title
+HAVING count(DISTINCT rs.id) >= 10
+   and count(DISTINCT rs.singer_id) > 5
+ORDER BY singers DESC, remixes DESC, p.title
+LIMIT 10;
+\end{lstlisting}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{ant_6.png}
+    \caption{Результат запроса 6 (набор Антона)}
+\end{figure}
+
+\textbf{Запрос 7.} Найти пользователей, у которых есть хотя бы один лайк и нет ни одного ремикса, который они одновременно лайкнули и прокомментировали. Вывести имя, общее число лайков, общее число комментариев и их сумму. Основной вариант использует \texttt{NOT EXISTS}; альтернативные реализации через \texttt{NOT IN} и \texttt{LEFT JOIN ... IS NULL} находятся в файлах \texttt{07\_alt1.sql} и \texttt{07\_alt2.sql} и дают тот же результат.
+
+\begin{lstlisting}[language=SQL]
+SELECT
+    u.name as name,
+    l.cnt as likes,
+    COALESCE(c.cnt, 0) as comments,
+    l.cnt + COALESCE(c.cnt, 0)  as total
+FROM users as u
+JOIN (
+    SELECT user_id, COUNT(*) as cnt
+    FROM likes
+    GROUP BY user_id
+) as l ON l.user_id = u.id
+LEFT JOIN (
+    SELECT user_id, COUNT(*) as cnt
+    FROM comments
+    GROUP BY user_id
+) c ON c.user_id = u.id
+WHERE NOT EXISTS(
+    SELECT 1
+    FROM likes as l2
+    JOIN comments as c2 ON c2.remix_id = l2.remix_id
+        AND c2.user_id = l2.user_id
+    WHERE l2.user_id = u.id
+)
+ORDER BY total DESC, name
+LIMIT 15;
+\end{lstlisting}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\textwidth]{ant_7.png}
+    \caption{Результат запроса 7 (набор Антона)}
+\end{figure}
+
+\subsection{Сложные запросы}
+
+\textbf{Запрос 8.} Найти пары различных пользователей, которые лайкнули как можно больше одних и тех же ремиксов. Каждая пара встречается один раз (\texttt{user\_a.id < user\_b.id}). Вывести имена двух пользователей и число общих лайков.
+
+\begin{lstlisting}[language=SQL]
+SELECT
+    u1.name as user_a,
+    u2.name as user_b,
+    (
+        SELECT COUNT(*)
+        FROM (
+            SELECT remix_id
+            FROM likes
+            WHERE user_id IN (u1.id, u2.id)
+            GROUP BY remix_id
+            HAVING COUNT(DISTINCT user_id) = 2
+        ) t
+    ) AS common_likes
+FROM users as u1
+CROSS JOIN users as u2
+WHERE u1.id < u2.id
+ORDER BY common_likes DESC, user_a, user_b
+LIMIT 15;
+\end{lstlisting}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{ant_8.png}
+    \caption{Результат запроса 8 (набор Антона)}
+\end{figure}
+
+\textbf{Запрос 9.} Для каждого корневого комментария (\texttt{parent\_id IS NULL}), у которого есть хотя бы один ответ, вывести ID корня, название ремикса, общее число ответов (все потомки), максимальную глубину (корень — 0, прямой ответ — 1) и число различных пользователей в ветке, включая автора корня.
+
+\begin{lstlisting}[language=SQL]
+WITH RECURSIVE branch as (
+    SELECT
+        c.id as root_id,
+        c.id as comment_id,
+        c.user_id,
+        c.remix_id,
+        0  as depth
+    FROM comments as c
+    WHERE c.parent_id IS NULL
+
+    UNION ALL
+
+    SELECT
+        b.root_id,
+        c.id,
+        c.user_id,
+        b.remix_id,
+        b.depth + 1
+    FROM branch as b
+    JOIN comments as c ON c.parent_id = b.comment_id
+)
+SELECT
+    b.root_id,
+    r.title as remix_title,
+    count(*) - 1 as replies,
+    max(b.depth) as max_depth,
+    count(DISTINCT b.user_id) as participants
+FROM branch as b
+JOIN remixes as r on b.remix_id = r.id
+GROUP BY b.root_id, r.title
+HAVING count(*) > 1
+ORDER BY replies DESC, root_id
+LIMIT 10;
+\end{lstlisting}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{ant_9.png}
+    \caption{Результат запроса 9 (набор Антона)}
+\end{figure}
+
+\textbf{Запрос 10.} Для каждого месяца с 2025-01-01 по 2026-10-01 включительно вывести число просмотров и лайков, накопленную сумму просмотров и скользящее среднее просмотров за текущий и два предыдущих месяца, округлённое до одного знака после запятой. Месяцы без данных дают 0.
+
+\begin{lstlisting}[language=SQL]
+WITH RECURSIVE months as (
+    SELECT '2025-01-01'::date AS month
+    UNION ALL
+    SELECT (month + interval '1 month')::date
+    FROM months
+    WHERE month < '2026-10-01'::date
+),
+mv as (
+    SELECT
+        date_trunc('month', viewed_at)::date AS month,
+        COUNT(*) AS cnt
+    FROM views
+    GROUP BY 1
+),
+ml as (
+    SELECT
+        date_trunc('month', created_at)::date AS month,
+        COUNT(*) AS cnt
+    FROM likes
+    GROUP BY 1
+)
+SELECT
+    to_char(m.month, 'YYYY-MM-DD') AS month,
+    COALESCE(mv.cnt, 0) as views,
+    COALESCE(ml.cnt, 0) as likes,
+    sum(COALESCE(mv.cnt, 0)) OVER (ORDER BY m.month) AS running_views,
+    round(
+        avg(COALESCE(mv.cnt, 0)) OVER (
+            ORDER BY m.month
+            ROWS BETWEEN 2 PRECEDING AND CURRENT ROW
+        ),
+        1
+    ) AS moving_avg_3m
+FROM months as m
+LEFT JOIN mv ON m.month = mv.month
+LEFT JOIN ml ON m.month = ml.month
+ORDER BY m.month;
+\end{lstlisting}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\textwidth]{ant_10.png}
+    \caption{Результат запроса 10 (набор Антона)}
+\end{figure}
+
+% =========================================================
+\clearpage
 \section{Заключение}
-В ходе работы спроектирована и реализована база данных сервиса гачи-ремиксов в СУБД PostgreSQL 18. Построены концептуальная, логическая и физическая модели, реализована схема с ограничениями целостности и каскадными политиками, разработан Python-сидер для генерации и загрузки данных. Продемонстрированы SQL-запросы простого, среднего и сложного уровней, покрывающие агрегацию, соединения, анти-джойны, рекурсивные CTE, оконные функции, работу с датами и регулярные выражения.
+В ходе работы спроектирована и реализована база данных сервиса гачи-ремиксов в СУБД PostgreSQL 18. Построены концептуальная, логическая и физическая модели, реализована схема с ограничениями целостности и каскадными политиками, разработан Python-сидер для генерации и загрузки данных. Продемонстрированы два набора SQL-запросов простого, среднего и сложного уровней, покрывающие агрегацию, соединения, анти-джойны (в том числе в нескольких эквивалентных вариантах), рекурсивные CTE, оконные функции, работу с датами и регулярные выражения. Корректность второго набора подтверждена автоматическими чекерами по SHA-256-хэшам эталонных результатов.
 
 \end{document}
