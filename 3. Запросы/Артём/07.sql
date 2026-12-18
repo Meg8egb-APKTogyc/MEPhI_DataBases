@@ -1,14 +1,22 @@
 -- Задание 07 (среднее)
--- Выведи топ-5 ремиксов из таблицы chart: название ремикса, его место
--- (place) и количество просмотров (views).
--- Ожидаемые столбцы: title, place, views.
+-- Для каждого ремиксера, у которого есть хотя бы один ремикс,
+-- выведи имя ремиксера, количество его ремиксов, суммарное число лайков
+-- на эти ремиксы и среднее число лайков на один ремикс, округлённое
+-- до одного знака после запятой.
+-- Ремиксы без лайков считаются как 0.
+-- Ожидаемые столбцы: name, remixes_count, total_likes, avg_likes.
+-- Сортировка: total_likes по убыванию, name по возрастанию.
+-- Ограничение: 10 строк.
 -- Напиши один SELECT-запрос ниже.
-
 SELECT
-    remixes.preview AS title,
-    chart.place AS place,
-    chart.views AS views
-FROM chart
-JOIN remixes ON chart.remix_id = remixes.id
-ORDER BY place
-LIMIT 5;
+    remixers.name as name,
+    count(DISTINCT remixes.id) as remixes_count,
+    count(likes.id) as total_likes,
+    round(count(likes.id)::numeric / count(DISTINCT remixes.id), 1) as avg_likes
+FROM remixers
+JOIN remixes ON remixers.id = remixes.remixer_id
+LEFT JOIN likes ON remixes.id = likes.remix_id
+GROUP BY remixers.id, remixers.name
+HAVING count(DISTINCT remixes.id) >= 1
+ORDER BY total_likes DESC, name
+LIMIT 10;

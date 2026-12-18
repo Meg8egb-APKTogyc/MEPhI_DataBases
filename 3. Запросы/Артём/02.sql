@@ -1,10 +1,10 @@
 -- Задание 02 (простое)
--- Найди всех пользователей (users), у которых роль (role) — 'admin',
--- и выведи их имена (name).
--- Ожидаемый столбец: name.
+-- Посчитай общее количество ремиксеров,
+-- у которых не указан любимый исполнитель.
+-- Ожидаемый столбец: cnt.
 -- Напиши один SELECT-запрос ниже.
 
 SELECT
-    name
-FROM users
-WHERE role = 'admin';
+    count(*) as cnt
+FROM remixers
+WHERE favorite_singer_id IS NULL
